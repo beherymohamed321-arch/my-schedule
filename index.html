@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مخطط الإنجاز اليومي | د. محمد</title>
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #2c3e50;
+            --accent: #3498db;
+            --success: #27ae60;
+            --bg: #eff3f6;
+        }
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background-color: var(--bg);
+            margin: 0; padding: 20px;
+            display: flex; flex-direction: column; align-items: center;
+        }
+        .container {
+            max-width: 600px; width: 100%;
+            background: white; padding: 25px;
+            border-radius: 20px; box-shadow: 0 15px 35px rgba(0,0,0,0.1);
+        }
+        h1 { color: var(--primary); text-align: center; margin-bottom: 5px; font-size: 1.8rem; }
+        
+        /* الأيام */
+        .days-nav {
+            display: flex; overflow-x: auto; gap: 10px;
+            padding: 15px 0; margin-bottom: 20px;
+            scrollbar-width: thin;
+        }
+        .day-btn {
+            min-width: 80px; padding: 10px;
+            background: #eee; border: none; border-radius: 12px;
+            cursor: pointer; font-family: inherit; transition: 0.3s;
+        }
+        .day-btn.active { background: var(--accent); color: white; transform: scale(1.05); }
+
+        /* التقدم */
+        .status-box {
+            background: var(--primary); color: white;
+            padding: 15px; border-radius: 15px; margin-bottom: 25px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .progress-circle { font-weight: bold; font-size: 1.2rem; color: #5dade2; }
+
+        /* القائمة */
+        .task-card {
+            display: flex; align-items: center;
+            background: #fff; border: 1px solid #eee;
+            padding: 18px; border-radius: 15px; margin-bottom: 12px;
+            transition: 0.2s; cursor: pointer;
+        }
+        .task-card:hover { border-color: var(--accent); }
+        .task-card.completed { background: #f0fdf4; border-color: var(--success); opacity: 0.8; }
+        .task-card.completed span { text-decoration: line-through; color: #888; }
+
+        .check-icon {
+            width: 24px; height: 24px; border: 2px solid #ddd;
+            border-radius: 6px; margin-left: 15px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .completed .check-icon { background: var(--success); border-color: var(--success); }
+        .completed .check-icon::after { content: '✓'; color: white; font-weight: bold; }
+
+        .time-tag { margin-right: auto; background: #f1f5f9; padding: 4px 10px; border-radius: 8px; font-size: 0.85rem; color: var(--primary); }
+
+        /* المكافأة */
+        #rewardSection {
+            display: none; margin-top: 20px; padding: 20px;
+            background: #fff9c4; border-radius: 15px; text-align: center;
+            border: 2px dashed #fbc02d; animation: bounce 0.5s;
+        }
+        @keyframes bounce { 0%, 100% {transform: translateY(0);} 50% {transform: translateY(-5px);} }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>🎯 جدول الإنجاز</h1>
+    <div id="countdown" style="text-align: center; color: #e74c3c; font-weight: bold; margin-bottom: 10px;"></div>
+
+    <div class="days-nav" id="daysNav"></div>
+
+    <div class="status-box">
+        <div>إنجاز يوم <span id="displayDate">5/5</span></div>
+        <div class="progress-circle" id="progressText">0%</div>
+    </div>
+
+    <div id="taskList"></div>
+
+    <div id="rewardSection">
+        <h3 style="margin:0">🎊 وحش المذاكرة!</h3>
+        <p style="margin:10px 0 0">أتممت مهام اليوم بنجاح. استمتع بمكافأتك الآن!</p>
+    </div>
+</div>
+
+<script>
+    const startDate = 5;
+    const endDate = 13;
+    let currentDay = 5;
+
+    const tasksTemplate = [
+        { id: 'ecg', name: "ساعة ECG", time: "1 ساعة" },
+        { id: 'cardio_n', name: "نظري كارديو", time: "4 ساعات" },
+        { id: 'cardio_p', name: "عملي كارديو", time: "ساعتين" },
+        { id: 'skin', name: "جلدية", time: "ساعتين" },
+        { id: 'chest_n', name: "نظري شيست", time: "4 ساعات" },
+        { id: 'chest_p', name: "عملي شيست", time: "ساعتين" }
+    ];
+
+    // تهيئة مصفوفة البيانات في التخزين المحلي
+    let userProgress = JSON.parse(localStorage.getItem('med_progress')) || {};
+
+    function initNav() {
+        const nav = document.getElementById('daysNav');
+        for (let d = startDate; d <= endDate; d++) {
+            const btn = document.createElement('button');
+            btn.className = `day-btn ${d === currentDay ? 'active' : ''}`;
+            btn.innerText = `${d}/5`;
+            btn.onclick = () => switchDay(d);
+            nav.appendChild(btn);
+        }
+    }
+
+    function switchDay(day) {
+        currentDay = day;
+        document.querySelectorAll('.day-btn').forEach((btn, index) => {
+            btn.classList.toggle('active', (index + startDate) === day);
+        });
+        document.getElementById('displayDate').innerText = `${day}/5`;
+        renderTasks();
+    }
+
+    function toggleTask(taskId) {
+        const key = `day_${currentDay}_${taskId}`;
+        userProgress[key] = !userProgress[key];
+        localStorage.setItem('med_progress', JSON.stringify(userProgress));
+        renderTasks();
+    }
+
+    function renderTasks() {
+        const list = document.getElementById('taskList');
+        list.innerHTML = '';
+        let completedCount = 0;
+
+        tasksTemplate.forEach(task => {
+            const isCompleted = userProgress[`day_${currentDay}_${task.id}`];
+            if (isCompleted) completedCount++;
+
+            const div = document.createElement('div');
+            div.className = `task-card ${isCompleted ? 'completed' : ''}`;
+            div.onclick = () => toggleTask(task.id);
+            div.innerHTML = `
+                <div class="check-icon"></div>
+                <span>${task.name}</span>
+                <div class="time-tag">${task.time}</div>
+            `;
+            list.appendChild(div);
+        });
+
+        const percent = Math.round((completedCount / tasksTemplate.length) * 100);
+        document.getElementById('progressText').innerText = percent + "%";
+        document.getElementById('rewardSection').style.display = percent === 100 ? 'block' : 'none';
+    }
+
+    // لتحديث العد التنازلي (اختياري)
+    function updateCountdown() {
+        const now = new Date();
+        const target = new Date(2026, 4, 13, 23, 59); // 13 مايو 2026
+        const diff = target - now;
+        if (diff > 0) {
+            const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+            document.getElementById('countdown').innerText = `متبقي ${days} أيام على النهاية`;
+        }
+    }
+
+    initNav();
+    renderTasks();
+    updateCountdown();
+</script>
+
+</body>
+</html>
